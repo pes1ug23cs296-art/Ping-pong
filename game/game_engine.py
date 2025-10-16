@@ -2,8 +2,6 @@ import pygame
 from .paddle import Paddle
 from .ball import Ball
 
-# Game Engine
-
 WHITE = (255, 255, 255)
 
 class GameEngine:
@@ -17,11 +15,17 @@ class GameEngine:
         self.ai = Paddle(width - 20, height // 2 - 50, self.paddle_width, self.paddle_height)
         self.ball = Ball(width // 2, height // 2, 7, 7, width, height)
 
-        self.player_score = 0
-        self.ai_score = 0
         self.font = pygame.font.SysFont("Arial", 30)
 
+        self.player_score = 0
+        self.ai_score = 0
+        self.target_score = 5  # default "Best of 9" (5 wins)
+        self.game_over = False
+        self.winner_text = ""
+
     def handle_input(self):
+        if self.game_over:
+            return
         keys = pygame.key.get_pressed()
         if keys[pygame.K_w]:
             self.player.move(-10, self.height)
@@ -29,8 +33,10 @@ class GameEngine:
             self.player.move(10, self.height)
 
     def update(self):
-        self.ball.move()
-        self.ball.check_collision(self.player, self.ai)
+        if self.game_over:
+            return
+
+        self.ball.move(self.player, self.ai)
 
         if self.ball.x <= 0:
             self.ai_score += 1
@@ -40,16 +46,76 @@ class GameEngine:
             self.ball.reset()
 
         self.ai.auto_track(self.ball, self.height)
+        self.check_game_over()
 
     def render(self, screen):
-        # Draw paddles and ball
+        screen.fill((0, 0, 0))
         pygame.draw.rect(screen, WHITE, self.player.rect())
         pygame.draw.rect(screen, WHITE, self.ai.rect())
         pygame.draw.ellipse(screen, WHITE, self.ball.rect())
-        pygame.draw.aaline(screen, WHITE, (self.width//2, 0), (self.width//2, self.height))
+        pygame.draw.aaline(screen, WHITE, (self.width // 2, 0), (self.width // 2, self.height))
 
-        # Draw score
         player_text = self.font.render(str(self.player_score), True, WHITE)
         ai_text = self.font.render(str(self.ai_score), True, WHITE)
-        screen.blit(player_text, (self.width//4, 20))
-        screen.blit(ai_text, (self.width * 3//4, 20))
+        screen.blit(player_text, (self.width // 4, 20))
+        screen.blit(ai_text, (self.width * 3 // 4, 20))
+
+        if self.game_over:
+            text_surface = self.font.render(self.winner_text, True, WHITE)
+            screen.blit(
+                text_surface,
+                (self.width // 2 - text_surface.get_width() // 2,
+                 self.height // 2 - text_surface.get_height() // 2)
+            )
+
+            # Replay menu below the winner text
+            options = [
+                "Press 3 for Best of 3",
+                "Press 5 for Best of 5",
+                "Press 7 for Best of 7",
+                "Press ESC to Exit"
+            ]
+            for i, opt in enumerate(options):
+                opt_surface = self.font.render(opt, True, WHITE)
+                screen.blit(opt_surface, (self.width // 2 - opt_surface.get_width() // 2,
+                                          self.height // 2 + 40 + i * 40))
+
+    def check_game_over(self):
+        if self.player_score >= self.target_score:
+            self.winner_text = "Player Wins!"
+            self.game_over = True
+        elif self.ai_score >= self.target_score:
+            self.winner_text = "AI Wins!"
+            self.game_over = True
+
+    def reset_game(self):
+        """Resets scores and positions for a new match."""
+        self.player_score = 0
+        self.ai_score = 0
+        self.game_over = False
+        self.ball.reset()
+
+    def show_replay_menu(self):
+        """Waits for user input to restart or quit."""
+        waiting = True
+        while waiting:
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    pygame.quit()
+                    exit()
+                if event.type == pygame.KEYDOWN:
+                    if event.key == pygame.K_3:
+                        self.target_score = 2
+                        self.reset_game()
+                        waiting = False
+                    elif event.key == pygame.K_5:
+                        self.target_score = 3
+                        self.reset_game()
+                        waiting = False
+                    elif event.key == pygame.K_7:
+                        self.target_score = 4
+                        self.reset_game()
+                        waiting = False
+                    elif event.key == pygame.K_ESCAPE:
+                        pygame.quit()
+                        exit()
